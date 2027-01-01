@@ -136,6 +136,14 @@ export class SettingsPanel {
       <h3>Install</h3>
       <div data-install>${this.#installHtml()}</div>
 
+      <h3>World</h3>
+      <div class="row col"><span>Time of day</span>
+        ${seg('timeOfDay', [{ value: 'day', label: 'Day' }, { value: 'night', label: 'Night' }])}
+      </div>
+      <p class="about dim">Lighting only — nothing reloads, so it switches on the
+      next frame. At night the city's windows and street lamps come up and the
+      car's own headlights come on. <b>N</b> toggles it.</p>
+
       <h3>Graphics</h3>
       <div class="row col"><span>Quality</span>
         ${seg('quality', [{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }])}

@@ -227,6 +227,7 @@ const controls = new Controls(container, {
     if (next) audio.resume();
   },
   onReverse: (on) => physics.requestReverse(on),
+  onTimeOfDay: () => settings.set('timeOfDay', settings.get('timeOfDay') === 'night' ? 'day' : 'night'),
   onRecovery: () => {
     const was = recovery.active;
     const on = recovery.toggle(physics.telemetry);
@@ -296,6 +297,7 @@ async function swapCar(id) {
     lights.setBeamsEnabled(settings.get('headlightBeams'));
     visual.setShadows(settings.get('shadows'), settings.get('quality'));
     visual.setGlassQuality(settings.get('quality'));
+    applyTimeOfDay();
     audio.setEngine(car.tuning.engine);
 
     rig.setTarget(visual.root);
@@ -316,8 +318,22 @@ async function swapCar(id) {
 }
 
 // settings -> systems
+/**
+ * Day or night. The scene owns the lighting, the city owns its windows and
+ * street lamps, and the car's own headlights come on with the dark — a player
+ * who then wants them off still has L.
+ */
+function applyTimeOfDay() {
+  const night = settings.get('timeOfDay') === 'night';
+  scene3d.setTimeOfDay(night ? 'night' : 'day');
+  environment.setNightLevel(night ? 1 : 0);
+  lights.setHeadlights(night);
+  return night;
+}
+
 settings.subscribe((key) => {
   if (key === 'car') swapCar(settings.get('car'));
+  if (key === 'timeOfDay' || key === '*') applyTimeOfDay();
   if (key === 'quality' || key === 'shadows' || key === 'reflections' || key === '*') {
     scene3d.applySettings();
     environment.setQuality(settings.get('quality'));
@@ -333,6 +349,7 @@ settings.subscribe((key) => {
   }
 });
 physics.steeringSensitivity = settings.get('steeringSensitivity');
+applyTimeOfDay();
 environment.setShadows(settings.get('shadows'));
 visual.setShadows(settings.get('shadows'), settings.get('quality'));
 visual.setGlassQuality(settings.get('quality'));
@@ -371,8 +388,11 @@ renderer.setAnimationLoop(() => {
 
   lights.update(dt, t);
   audio.update(dt, t);
-  // the city answers the headlight switch: windows and street lamps come up
-  environment.setNightLevel(lights.state.headlights ? 1 : 0);
+  // In daylight the city still answers the headlight switch, at half strength;
+  // at night applyTimeOfDay has already put it at full and leaves it there.
+  if (settings.get('timeOfDay') !== 'night') {
+    environment.setNightLevel(lights.state.headlights ? 0.6 : 0);
+  }
 
   // an upside-down car is a stuck car: offer the reset rather than forcing it
   flippedFor = physics.isFlipped && Math.abs(t.speedMps) < 1 ? flippedFor + dt : 0;
@@ -417,7 +437,8 @@ window.__BMW__ = {
   swapCar,
   recovery,
   physicsWorld, environment, controls, settings,
-  scene, camera, rig, hud, renderer, RAPIER, rapierReady, audio,
+  scene, camera, rig, hud, renderer, RAPIER, rapierReady, audio, scene3d,
+  get sun() { return scene3d.sun; },
   dumpHierarchy: () => console.log(window.__BMW__.report.tree),
   drive: (throttle = 0, brake = 0, steer = 0, handbrake = false) => {
     // The touch pedals ramp in from the moment they are pressed, so a scripted

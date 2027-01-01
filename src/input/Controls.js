@@ -4,7 +4,7 @@
  *
  *   W / ↑            throttle              S / ↓   brake (reverse once stopped)
  *   A / ← , D / →    steer                 Space   handbrake
- *   R reset   C camera   L lights   Z / X indicators   M mute
+ *   R reset   C camera   L lights   N day/night   Z / X indicators   M mute
  *   F Recovery Mode (only on a car that has one — the GLS)
  *
  * Touch:
@@ -24,7 +24,7 @@ const THROTTLE_RAMP_MS = 170;
 const BRAKE_RAMP_MS = 110;
 
 export class Controls {
-  constructor(container, { settings, onReset, onCamera, onLights, onIndicator, onReverse, onMute, onSound, onRecovery } = {}) {
+  constructor(container, { settings, onReset, onCamera, onLights, onIndicator, onReverse, onMute, onSound, onRecovery, onTimeOfDay } = {}) {
     this.settings = settings;
     this.state = { throttle: 0, brake: 0, steer: 0, handbrake: false };
     this.keys = new Set();
@@ -34,7 +34,7 @@ export class Controls {
     this.wheel = { angle: 0, grabbed: false, pointerId: null, lastAngle: 0 };
     this.lastSampleAt = performance.now();
     this.reverseLatch = false;
-    this.callbacks = { onReset, onCamera, onLights, onIndicator, onReverse, onMute, onSound, onRecovery };
+    this.callbacks = { onReset, onCamera, onLights, onIndicator, onReverse, onMute, onSound, onRecovery, onTimeOfDay };
     this.isTouch = matchMedia('(hover: none), (pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
     this.#bindKeyboard();
@@ -63,6 +63,7 @@ export class Controls {
         case 'KeyX': this.callbacks.onIndicator?.(1); break;
         case 'KeyM': this.callbacks.onMute?.(); break;
         case 'KeyF': this.callbacks.onRecovery?.(); break;
+        case 'KeyN': this.callbacks.onTimeOfDay?.(); break;
         default: break;
       }
     });

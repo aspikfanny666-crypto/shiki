@@ -19,6 +19,7 @@ glTF model. `npm run dev`, then open http://localhost:5173.
 | `C` | camera: chase → close → hood → cockpit → free |
 | `L` | headlights (also brings up the city's windows and street lamps) |
 | `F` | Recovery Mode — GLS only |
+| `N` | day / night |
 | `Z` / `X` | left / right indicator |
 
 On touch devices an on-screen pad appears automatically:
@@ -49,15 +50,16 @@ a pedal.
 
 ## Camera
 
-Five modes, cycled with `C` or the on-screen CAM button:
+Six modes, cycled with `C` or the on-screen CAM button:
 
 | Mode | What it does |
 |---|---|
 | chase | third person, pulls back and widens the lens with speed |
+| **orbit** | **chase you can swing round the car while driving** |
 | close | tighter and lower, for a stronger sense of speed |
 | hood | on the bonnet, looking down the road |
 | cockpit | driver's eye, behind the real steering wheel |
-| free | orbit/debug camera (drag to look, wheel to zoom) |
+| free | detached orbit/debug camera — stops following the car |
 
 The chase cameras smooth position and aim with a frame-rate independent
 exponential, lean under acceleration and dive under braking (driven by the
@@ -65,10 +67,31 @@ exponential, lean under acceleration and dive under braking (driven by the
 reversing, clamp their offset so they can never end up inside the car or under
 the road, and pull back further on a portrait phone screen.
 
+### Look-around (`orbit`)
+
+Drag anywhere on the scene to swing the view round the car — left, right, up
+or down — while it keeps following. Scroll or pinch to pull back, 3.2 m to
+16 m. It is the mode for looking into a corner before you turn in, or just
+watching the car from the side at speed.
+
+The angles are held in the **car's** frame, not the world's: yaw 0 is directly
+behind the boot, so holding the view off to one side keeps it off to that side
+as the car turns, rather than the scenery sliding past. About two seconds after
+you let go it swings back behind the car on its own — without that you can
+drive a long way facing sideways without noticing.
+
+It does not fight the controls: the pad's buttons and the steering wheel
+capture their own pointers, so a thumb on a control never reaches the camera,
+and anything on the bare canvas does. Two fingers pinch instead of dragging.
+
+`free` is the old detached camera and still stops following the car; `orbit` is
+the one to use while driving.
+
 ## Settings
 
-The ⚙ panel (persisted in `localStorage`): the car, graphics quality (low /
-medium / high), shadows, reflections, headlight beams, camera follow sensitivity,
+The ⚙ panel (persisted in `localStorage`): the car, time of day, graphics
+quality (low / medium / high), shadows, reflections, headlight beams, camera
+follow sensitivity,
 steering sensitivity, touch layout (pedals left or right), touch steering
 (wheel or arrows), debug panel, plus install-as-an-app, reset-car,
 restore-defaults and the model attribution.
@@ -174,6 +197,37 @@ file's scale is a **0.677 m tyre — a 275/35 R19 to the millimetre**;
 `Material.002` as four brake discs inside them; and the two emissive materials
 as a white strip at one end and a red strip at the other, which also settle
 which way the car faces.
+
+## Day and night
+
+`N`, or ⚙ → Time of day. **Lighting only** — no geometry is swapped and nothing
+is reloaded, so it switches on the next frame.
+
+| | day | night |
+|---|---|---|
+| sun | `0xfff4e0` at 2.6, from the south-east | a moon: `0x93a9d6` at 0.42, from the other side |
+| ambient / hemisphere | 0.18 / 0.75 | 0.10 / 0.30 |
+| fog | `#8aa2bb`, 120–700 m | `#141a26`, 60–420 m |
+| environment intensity | ×1 | **×0.16** |
+| exposure | 1.05 | 1.15 |
+| contact shadow | on | off |
+| city windows, street lamps | off (or half, with headlights) | full |
+| car headlights | as the player left them | **on** |
+
+Both skies are canvases built at startup, so the switch costs nothing. The
+night one is deliberately **not black**: a city throws enough light back that
+the horizon glows orange-brown, and a pure black dome reads as a bug rather
+than as night. It also gets 260 stars, thinning towards the horizon the way
+haze thins them, from a seeded generator so the sky does not reshuffle.
+
+Two of those rows are corrections rather than taste. Reflections have to come
+down hard — the environment map is a lit room, and at full strength the paint
+mirrors a bright interior at midnight. And the contact shadow is a painted
+blob standing in for a sun that is no longer there, so it goes off; left on it
+puts a hard daylight smudge under the car.
+
+Headlights come on with the dark, and `L` still turns them off again. Turning
+them on in daylight still brings the city up to half, as it did before.
 
 ## Recovery Mode / Bounce Mode — the GLS's free-driving assist
 
