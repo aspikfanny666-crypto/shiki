@@ -1,4 +1,4 @@
-# BMW M5 F90 / M4 CS / Maybach GLS 600 — browser driving simulator
+# BMW M5 F90 / M4 CS / M3 G80 / Maybach GLS 600 — browser driving simulator
 
 A Three.js + Rapier 3D driving simulator built around a real BMW M5 CS (F90)
 glTF model. `npm run dev`, then open http://localhost:5173.
@@ -73,18 +73,18 @@ steering sensitivity, touch layout (pedals left or right), touch steering
 (wheel or arrows), debug panel, plus install-as-an-app, reset-car,
 restore-defaults and the model attribution.
 
-## The three cars
+## The four cars
 
-| | BMW M5 CS (F90) | 2025 BMW M4 CS VR46 | Mercedes-Maybach GLS 600 |
-|---|---|---|---|
-| engine | S63 4.4 twin-turbo **cross-plane V8**, 635 hp / 750 Nm | S58 3.0 twin-turbo **inline six**, 550 hp / 650 Nm | M177 4.0 twin-turbo **cross-plane V8** + EQ Boost, 558 hp / 730 Nm |
-| mass | 1825 kg | 1760 kg | 2785 kg |
-| gearbox | ZF 8HP, 8 speeds | ZF 8HP51, 8 speeds | 9G-TRONIC, 9 speeds |
-| drive | M xDrive | M xDrive | 4MATIC |
-| model | 305,984 tris, 144 meshes, **no textures at all** | 166,313 tris, 48 meshes, **full PBR set** | 474,445 tris, 86 meshes, **no textures at all** |
-| file | 1.16 MB | 2.08 MB | 1.77 MB |
-| measured | 4.966 × 1.43 m, wheelbase 2.963 | 4.794 × 1.391 m, wheelbase 2.858 | 5.054 × 1.813 m, wheelbase 3.058 |
-| special | — | — | **Recovery Mode** (air suspension) |
+| | BMW M5 CS (F90) | BMW M4 CS VR46 | BMW M3 Competition (G80) | Maybach GLS 600 |
+|---|---|---|---|---|
+| engine | S63 4.4 twin-turbo **cross-plane V8**, 635 hp | S58 3.0 twin-turbo **inline six**, 550 hp | S58 3.0 twin-turbo **inline six**, 510 hp | M177 4.0 twin-turbo **V8** + EQ Boost, 558 hp |
+| mass | 1825 kg | 1760 kg | 1730 kg | 2785 kg |
+| drive | M xDrive | M xDrive | **rear wheels only** | 4MATIC |
+| model | 305,984 tris, 144 meshes, no textures | 166,313 tris, 48 meshes, full PBR set | 429,852 tris, 72 meshes, author's own clearcoat | 474,445 tris, 86 meshes, no textures |
+| file | 1.16 MB | 2.08 MB | 2.58 MB | 1.77 MB |
+| 0–100 km/h | 3.2 s | 3.1 s | **3.9 s** | 5.6 s |
+| braking, 160–0 | 1.08 g | 1.18 g | 1.14 g | 0.86 g |
+| special | — | — | the only rear-drive car | **Recovery Mode** |
 
 Switching is a setting (⚙ → Car), not a page reload. `swapCar()` in `main.js`
 takes the old chassis out of the Rapier world, disposes its geometries,
@@ -99,6 +99,22 @@ the code still imports `VEHICLE_TUNING` / `MATERIAL_PATTERNS` as before. Read
 those inside functions, never into a module-level `const` at import time, or
 you capture the first car for the life of the page.
 
+### Why rear-wheel drive costs something
+
+It did not, until the M3 arrived and turned out to out-accelerate every
+all-wheel-drive car in the set. Rapier's `frictionSlip` governs the **side**
+force a wheel can take and does not cap the drive force at all — measured,
+sweeping it from 1.28 down to 0.35 left 0–100 km/h at 2.9 s to the tenth. All
+the torque went down whatever the two rear tyres could actually hold.
+
+So `VehiclePhysics` now caps the delivered drive force at `Σ μ × load` over the
+driven wheels, with the load read from the suspension, so weight transfer under
+acceleration is already in it. The M3 lands on 3.9 s, which is what the real
+car does, and it is the only one here that will step out on a throttle.
+
+The same cap is what finally makes loose ground cut traction rather than only
+adding drag — see **Sand**, below.
+
 ### Why they sound different
 
 Not a filter setting — the firing pattern. A cross-plane V8 fires four times
@@ -108,20 +124,24 @@ unevenly there is real energy on the **half orders**. That half-order content
 evenly: order 3 dominates and the odd harmonics all but vanish, which is why a
 straight six howls instead of burbling. `SPECTRA` in `src/audio/EngineAudio.js`
 holds one cruise/load pair per layout, and `setEngine()` rebuilds the two
-periodic waves and hands them to the running oscillators. The GLS shares the
-M5's cross-plane spectrum but idles at 700 rpm and stops at 6000, so the same
-waveform arrives an octave lower and never gets shrill.
+periodic waves and hands them to the running oscillators. The M3 and the M4
+share the inline-six spectrum; the GLS shares the M5's cross-plane one but
+idles at 700 rpm and stops at 6000, so the same waveform arrives an octave
+lower and never gets shrill.
 
-### Why only the M4's materials are left alone
+### Which cars the renderer restyles
 
 The M5 and the GLS came through exports that threw away every texture — 89 and
 63 flat colours respectively. They *need* the material pass (clearcoat on the
-paint, matte rubber, polished rims) or they read like clay models. The M4 keeps
-base-colour, metallic-roughness, normal and emissive maps, real transmission
-glass and clearcoat on the spoiler; restyling that would destroy work that is
-already correct, so for that car the material pass is off
-(`restyleMaterials: false`), no tread is painted, and its head and tail lights
-are left exactly as the author baked them (`lightLayer: false`).
+paint, matte rubber, polished rims) or they read like clay models.
+
+The M4 and the M3 do not. The M4 keeps base-colour, metallic-roughness, normal
+and emissive maps, real transmission glass and clearcoat on the spoiler; the
+M3 has almost no textures but its author set clearcoat and specular on the
+paint by hand, and it renders correctly from an environment map alone.
+Restyling either would destroy work that is already right, so for both the
+material pass is off (`restyleMaterials: false`), no tread is painted, and
+their head and tail lights are left exactly as baked (`lightLayer: false`).
 
 Which name means "paint", "glass" or "rubber" is a property of the model, not
 of the renderer: the M5's panels are `bodyshell`, the GLS's are `gls_paint`. So
@@ -137,14 +157,23 @@ back restores them exactly.
 
 ### Names lie; geometry does not
 
-Both Sketchfab exports rename every node to `Object_N`, so parts are found by
-material name plus measured geometry. The GLS is the sharpest illustration of
-why the *measurement* half matters. Its export calls two materials `wheel_42a`
-and `wheel_42b` — **neither is a wheel**; `wheel_42b.038` spreads over
-1.89 × 1.39 × 4.95 m, the whole car. The real tyre is the one material the
-exporter never named, `Scene_-_Root.001`: of all 43 materials it is the only
-one forming four separate clusters of 0.29 × 0.81 × 0.81 m, one per corner,
-which is a 275/50 R21 to the centimetre.
+Every Sketchfab export here renames nodes, so parts are found by material name
+plus measured geometry. Two of the four show why the *measurement* half
+matters.
+
+The GLS export calls two materials `wheel_42a` and `wheel_42b` — **neither is a
+wheel**; `wheel_42b.038` spreads over 1.89 × 1.39 × 4.95 m, the whole car. The
+real tyre is the one material the exporter never named, `Scene_-_Root.001`: of
+all 43 materials it is the only one forming four separate clusters of
+0.29 × 0.81 × 0.81 m, one per corner — a 275/50 R21 to the centimetre.
+
+The M3 names nothing at all: every material is `Material.NNN` and every node
+`model_NN_Material.NNN_0`. Sampling positions out of the file found
+`Material.005` forming four clusters 10.6 model units across, which at that
+file's scale is a **0.677 m tyre — a 275/35 R19 to the millimetre**;
+`Material.002` as four brake discs inside them; and the two emissive materials
+as a white strip at one end and a red strip at the other, which also settle
+which way the car faces.
 
 ## Recovery Mode / Bounce Mode — the GLS's free-driving assist
 
@@ -216,9 +245,11 @@ lives in the tyre model rather than here. `src/scene/Terrain.js` marks circular
 patches of loose ground, and `VehiclePhysics.#updateTerrain` gives every wheel
 a **sink depth**:
 
-* a loose surface cuts grip outright (sand to 0.40) and adds heavy rolling
-  drag (coefficient 0.30 — about 8 kN against 2.8 tonnes, the same order as the
-  drive force, so the car bogs rather than blasting through);
+* a loose surface cuts grip (sand to 0.40) and adds rolling drag (0.16). Those
+  two used to be one job: before the traction cap existed, `grip` did nothing
+  to acceleration, so drag alone had to stop the car and sat at 0.30. With
+  both working that was a double penalty, and a bogged GLS could not climb out
+  even with its suspension pumping — it crawled 20 m and stalled;
 * a wheel **digs in** when it is slipping, and it slips when the drivetrain
   asks for more force than the tyre can transmit — a real comparison of drive
   force against `μ · load`, not a proxy;
@@ -232,15 +263,23 @@ earlier version compared against the static share, read the sustained squat
 under acceleration as continuous hammering, and packed the sand exactly as fast
 as the wheels dug it: `sink` sat at 0.00 for entire runs.
 
+Two numbers in that detector were then wrong for the opposite reason. The
+averaging window was 0.4 s — close enough to the 0.8 s pump period that the
+baseline simply followed the pump and saw no peaks at all; it is 2 s now. And
+the threshold was 1.3 × baseline while the pump's peaks measured about 1.21, so
+the hole packed down to half and stopped; it is 1.15 now.
+
 **Measured end to end.** Drive the GLS into the big pit at full throttle and it
 digs in over 2.5 s, slowing from 17 km/h to a standstill 13 m in. Then, from
 buried, 14 s of full throttle:
 
 | | distance | sink after |
 |---|---|---|
-| no assist | **1.39 m** — still buried, still on sand | 1.00 |
-| assist, `sync` | **102 m** — out, back on tarmac | 0.00 |
-| assist, `walk` | **110 m** — out, back on tarmac | 0.00 |
+| no assist | **2.6 m** — still buried, still on sand | 1.00 |
+| assist, `walk` | **111 m** — out, back on tarmac | 0.00 |
+
+Thirty seconds without the assist moves it 2.6 m, so this is not a matter of
+waiting longer.
 
 ### State machine
 
@@ -416,13 +455,14 @@ the narrow side of a building as on the wide one.
 
 ## Compression
 
-Every car is **Draco**-compressed. That one change took the three models from
-26 MB to 5.0 MB with **no geometry removed at all**:
+Every car is **Draco**-compressed. That one change took the first three models
+from 26 MB to 5.0 MB with **no geometry removed at all**:
 
 | | before | after |
 |---|---|---|
 | BMW M5 CS | 7.81 MB | **1.16 MB** |
 | BMW M4 CS | 7.25 MB | **2.08 MB** |
+| BMW M3 G80 | 133 MB | **2.58 MB** |
 | Maybach GLS 600 | 15.9 MB | **1.77 MB** |
 
 It replaced a worse idea. The GLS first shipped through
@@ -474,7 +514,7 @@ setup: **Settings → Pages → Source: GitHub Actions**.
 
 | | |
 |---|---|
-| draw calls | ~224 at medium with the M5, ~174 with the M4, ~141 with the GLS (car + city + environment + shadow pass) |
+| draw calls | ~224 at medium with the M5, ~174 with the M4, ~141 with the GLS, ~128 with the M3 (car + city + environment + shadow pass) |
 | model download | 5.0 MB for all three cars, Draco-compressed (26 MB uncompressed) |
 | triangles per frame | ~350k at medium with the M5 (car is 306k), ~390k with the M4 (car is 166k, but its glass costs a transmission pass at `high`) |
 | shadows | one blob contact shadow always; the sun shadow casts from a **box proxy** at low/medium (12 triangles) and from the 47 large panels at high |
@@ -530,13 +570,15 @@ with no collisions or suspension travel — and the HUD says so.
 
 ## Model attribution
 
-All three models are **CC BY 4.0**, and the credit for whichever car is loaded is
+All four models are **CC BY 4.0**, and the credit for whichever car is loaded is
 shown in ⚙ → About.
 
 * "BMW M5 CS (F90)" by **fvrenbld** —
   https://sketchfab.com/3d-models/bmw-m5-cs-f90-8f74fb3420e24213aaeea33dc99450a3
 * "2025 BMW M4 CS VR46 Edition" by **BMW'S Lost Proxy** —
   https://sketchfab.com/3d-models/2025-bmw-m4-cs-vr46-edition-3d111a7ed0f544bc9215e3038db4c8dc
+* "BMW M3 Competition G80" by **SLB** —
+  https://sketchfab.com/3d-models/bmw-m3-competition-g80-0550ac4d2a3846b3bb75370eb8ef84c1
 * "Mersedes- Benz Maybach GLS 600" by **Black Snow** —
   https://sketchfab.com/3d-models/mersedes-benz-maybach-gls-600-34c4687ba8204efaa7551afea9f5689f
 

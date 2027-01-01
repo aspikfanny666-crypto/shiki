@@ -423,6 +423,148 @@ const GLS_TUNING = Object.freeze({
   drivenAxle: 'all',
 });
 
+
+// --------------------------------------------------------------- M3 G80 ---
+
+/** Real BMW M3 Competition (G80) figures. */
+const M3_REFERENCE = Object.freeze({
+  length: 4.794,
+  widthBody: 1.903, // without mirrors
+  widthMirrors: 2.068,
+  height: 1.433,
+  wheelbase: 2.857,
+  trackFront: 1.617,
+  trackRear: 1.605,
+  wheelDiameterFront: 0.675, // 275/35 R19
+  wheelDiameterRear: 0.723, // 285/30 R20
+  wheelWidthFront: 0.275,
+  wheelWidthRear: 0.285,
+  kerbMass: 1730,
+});
+
+/**
+ * This export named nothing: every material is `Material.NNN`, every node
+ * `model_NN_Material.NNN_0`. So all of these were found by measuring the
+ * geometry rather than by reading a name:
+ *
+ *   Material.005  four clusters of 4.4 × 10.6 × 10.6 model units, one per
+ *                 corner. At this model's scale that is a 0.677 m tyre — a
+ *                 275/35 R19 to the millimetre. The TYRE.
+ *   Material.002  four 0.6 × 5.8 × 5.8 discs inside those. Brake rotors.
+ *   Material.009  dark red, roughness 0.99, four small clusters. Calipers.
+ *   Material.027  emissive 1,1,1 at strength 8.5, a 25 × 1.8 × 3.2 strip at
+ *                 the +Z end. The HEADLIGHTS — already lit by the author.
+ *   Material.024  emissive 1,0,0 at strength 10, same shape at −Z. TAIL LIGHTS.
+ *   Material.001  light blue with clearcoat, spanning the whole car. The PAINT.
+ *
+ * The two emissive materials are why the light layer is off for this car: its
+ * lights glow in the file, which is what they look like on Sketchfab, and
+ * nothing here should overwrite that.
+ */
+const M3_MATERIAL_PATTERNS = Object.freeze({
+  tire: /^Material\.005$/,
+  wheelPart: /^Material\.(005|002|009|016|030)$/,
+  // the rim is welded into the cabin-and-body mesh set; there is no separate
+  // steering wheel to turn, so this car has none
+  steeringWheel: /(?!)/,
+  dashboard: /(?!)/,
+  interior: /^Material\.(029|025|023|021|011)$/,
+  /**
+   * Left deliberately unmatched. The author's emissive materials already light
+   * the head and tail lights, and VehicleLights drives whatever it is given to
+   * zero until braking — which would switch off lights the player can see are
+   * on. Nothing of ours touches them.
+   */
+  headlight: /(?!)/,
+  brakeLight: /(?!)/,
+  turnSignal: /(?!)/,
+  body: /^Material\.001$/,
+  glass: /^Material\.(018|026|022)$/,
+  // the lit strips make unusually reliable orientation markers: white at the
+  // front, red at the back
+  frontMarker: /^Material\.027$/,
+  rearMarker: /^Material\.024$/,
+});
+
+const M3_TUNING = Object.freeze({
+  mass: 1730,
+  chassisInset: { width: 0.92, height: 0.55, length: 0.97 },
+  centreOfMassOffset: [0, -0.22, 0.04],
+
+  suspension: {
+    restLength: 0.28,
+    maxTravel: 0.15,
+    stiffness: 118,
+    compression: 2.55,
+    relaxation: 3.05,
+    maxForce: 35000,
+  },
+
+  tyre: {
+    /**
+     * Lower than the all-wheel-drive cars, and that is the point. This is the
+     * only rear-driven car here, so all the drive force goes through two
+     * tyres: at 1.54 it reached 100 km/h in 3.0 s, quicker than the AWD M5,
+     * which is backwards. 1.28 puts it at 3.9 s, which is what the real car
+     * does, and it is also why this one steps out where the others grip.
+     */
+    frictionSlip: 1.28,
+    sideFrictionStiffness: 0.95,
+    rollingResistance: 0.016,
+  },
+
+  engine: {
+    // BMW S58B30T0: 510 hp (375 kW), 650 Nm, twin-turbo inline six
+    peakTorqueNm: 650,
+    idleRpm: 800,
+    redlineRpm: 7200,
+    maxRpm: 7600,
+    inertia: 0.25,
+    brakingTorqueNm: 52,
+    cylinders: 6,
+    layout: 'i6',
+  },
+
+  transmission: {
+    // ZF 8HP51 M Steptronic
+    gearRatios: [5.0, 3.2, 2.14, 1.72, 1.31, 1.0, 0.82, 0.64],
+    reverseRatio: 3.46,
+    finalDrive: 3.46,
+    efficiency: 0.93,
+    upshiftRpm: 7000,
+    downshiftRpm: 2700,
+    maxReverseKmh: 40,
+    shiftTime: 0.16,
+  },
+
+  brakes: {
+    maxBrakeForce: 104,
+    rearBias: 0.5,
+    handbrakeForce: 250,
+  },
+
+  aero: {
+    dragCoefficient: 0.34,
+    frontalArea: 2.14,
+    airDensity: 1.225,
+    downforceCoefficient: 0.1,
+  },
+
+  steering: {
+    maxAngleDeg: 35,
+    minAngleDegAtSpeed: 8,
+    speedForMinAngle: 55,
+    returnRate: 3.3,
+    turnRate: 2.5,
+  },
+
+  /**
+   * The plain Competition is REAR-wheel drive — the only one of the four that
+   * is. It steps out where the three all-wheel-drive cars simply grip.
+   */
+  drivenAxle: 'rear',
+});
+
 // --------------------------------------------------------------------------
 
 const NO_OVERRIDES = Object.freeze({
@@ -553,6 +695,45 @@ export const CARS = Object.freeze({
       author: 'Black Snow (https://sketchfab.com/BlackSnow02)',
       license: 'CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
       source: 'https://sketchfab.com/3d-models/mersedes-benz-maybach-gls-600-34c4687ba8204efaa7551afea9f5689f',
+    }),
+  }),
+
+  'm3-g80': Object.freeze({
+    id: 'm3-g80',
+    label: 'M3 G80',
+    name: 'BMW M3 Competition (G80)',
+    modelUrl: 'models/bmw-m3-g80.glb',
+    embedGlobal: '__M3_MODEL__',
+    reference: M3_REFERENCE,
+    tuning: M3_TUNING,
+    materialPatterns: M3_MATERIAL_PATTERNS,
+    nodeOverrides: NO_OVERRIDES,
+    wheelExtraction: Object.freeze({
+      enabled: true,
+      radiusScale: 1.04,
+      widthScale: 1.45,
+      // the arch lip, the sill and the glass all reach towards the cylinder
+      excludeMaterials: [
+        /^Material\.001$/, /^Material\.018$/, /^Material\.026$/,
+        /^Material\.022$/, /^Material\.012$/, /^Material\.014$/, /^Material\.006$/,
+      ],
+      verbose: true,
+    }),
+    /**
+     * The author set clearcoat and specular on the paint themselves, and the
+     * car renders correctly from an environment map alone. There is nothing
+     * here for the material pass to rebuild, so it does not run.
+     */
+    restyleMaterials: false,
+    restyle: M5_RESTYLE, // never reached: restyleMaterials is false
+    generateTyreTread: false,
+    /** its head and tail lights are emissive in the file; leave them be */
+    lightLayer: false,
+    credit: Object.freeze({
+      title: 'BMW M3 Competition G80',
+      author: 'SLB (https://sketchfab.com/SLBofficial)',
+      license: 'CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
+      source: 'https://sketchfab.com/3d-models/bmw-m3-competition-g80-0550ac4d2a3846b3bb75370eb8ef84c1',
     }),
   }),
 });

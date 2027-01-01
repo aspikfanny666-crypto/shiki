@@ -8,10 +8,16 @@
  * Everything outside a patch is asphalt, which is what the rest of the pad and
  * the city streets are.
  *
- * `grip` multiplies the tyre's friction coefficient and `rolling` is the extra
- * rolling-resistance coefficient, which is what actually stops a heavy car in
- * deep sand: 0.30 against a 2.8 t kerb weight is about 8 kN of drag, the same
- * order as the drive force, so the car bogs rather than blasting through.
+ * `grip` multiplies the tyre's friction coefficient; since VehiclePhysics
+ * caps drive force at `mu × load`, that now cuts TRACTION and not only
+ * cornering. `rolling` is the extra rolling-resistance coefficient on top.
+ *
+ * These two used to be one job. Before the traction cap existed, `grip` did
+ * nothing to acceleration — Rapier's frictionSlip only governs side force —
+ * so `rolling` alone had to stop the car, at 0.30. With both working, 0.30
+ * was a double penalty and a bogged GLS could not climb out even with its
+ * suspension pumping: it crawled 20 m and stalled. 0.16 leaves deep sand
+ * inescapable on throttle alone and winnable with the assist.
  *
  * `sinkRate` is how fast a spinning wheel digs itself in, per second, and
  * `compaction` is how fast a load peak packs that hole back down — those two
@@ -21,9 +27,9 @@
 export const SURFACES = Object.freeze({
   asphalt: Object.freeze({ id: 'asphalt', label: 'asphalt', loose: false, grip: 1.0, sinkRate: 0, compaction: 0, rolling: 0 }),
   /** Deep, dry sand: a third of the grip, heavy rolling drag, and it swallows a spinning wheel. */
-  sand: Object.freeze({ id: 'sand', label: 'sand', loose: true, grip: 0.40, sinkRate: 0.5, compaction: 0.8, rolling: 0.30 }),
+  sand: Object.freeze({ id: 'sand', label: 'sand', loose: true, grip: 0.40, sinkRate: 0.5, compaction: 0.8, rolling: 0.16 }),
   /** Mud: even less grip than sand and digs in faster, but packs down harder. */
-  mud: Object.freeze({ id: 'mud', label: 'mud', loose: true, grip: 0.34, sinkRate: 0.65, compaction: 1.0, rolling: 0.26 }),
+  mud: Object.freeze({ id: 'mud', label: 'mud', loose: true, grip: 0.34, sinkRate: 0.65, compaction: 1.0, rolling: 0.14 }),
 });
 
 export class Terrain {

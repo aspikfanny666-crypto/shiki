@@ -1,6 +1,6 @@
 # public/models
 
-Three cars ship here, all Draco-compressed. Which one is loaded is a user
+Four cars ship here, all Draco-compressed. Which one is loaded is a user
 setting; the catalogue that describes them (dimensions, physics tuning,
 material patterns, how much the renderer may restyle them) is `src/cars.js`.
 
@@ -8,6 +8,7 @@ material patterns, how much the renderer may restyle them) is `src/cars.js`.
 public/models/bmw-f90.glb      1.16 MB, Draco glTF binary, 305,984 triangles, 144 meshes
 public/models/bmw-m4-cs.glb    2.08 MB, Draco glTF binary, 166,313 triangles,  48 meshes
 public/models/mercedes-gls600.glb  1.77 MB, Draco glTF binary, 474,445 triangles, 86 meshes
+public/models/bmw-m3-g80.glb   2.58 MB, Draco glTF binary, 429,852 triangles,  72 meshes
 ```
 
 ## bmw-f90.glb — BMW M5 CS (F90)
@@ -206,3 +207,79 @@ This car does **not** get a turning steering wheel: `gls_amg_steer` is an
 Spinning a floating badge would look worse than not animating anything.
 
 It is also the only car with **Recovery Mode** — see SIMULATOR.md.
+
+---
+
+## bmw-m3-g80.glb — BMW M3 Competition (G80)
+
+| | |
+|---|---|
+| Title | **BMW M3 Competition G80** |
+| Author | **SLB** — https://sketchfab.com/SLBofficial |
+| License | **CC BY 4.0** — http://creativecommons.org/licenses/by/4.0/ (commercial use allowed) |
+| Source | https://sketchfab.com/3d-models/bmw-m3-competition-g80-0550ac4d2a3846b3bb75370eb8ef84c1 |
+| Exporter | Sketchfab 16.12.0 |
+
+This one arrived as **133 MB and 1,630,054 triangles** — 3.4× the heaviest car
+already in the set. It also arrived with its head and tail lights already
+emissive (`KHR_materials_emissive_strength` 8.5 white at the front, 10 red at
+the back), which is why nothing here touches them.
+
+### The triangle soup
+
+The first attempt at decimating it removed **2,310 triangles out of 1.63 M**,
+whatever ratio was asked for. The reason was in the vertex count: 4,879,671
+vertices for 1,630,054 triangles — almost exactly three per triangle. Nothing
+was shared. `gltf-transform weld` merges only bitwise-identical vertices and
+found none, and meshoptimizer cannot collapse an edge that no two triangles
+share.
+
+So vertices are welded by position *and normal direction* first. The normal
+bucket is the point: across a panel gap or a body crease the two normals fall
+in different buckets and the vertices stay apart, so the hard edges the author
+drew survive. That took 4.88 M vertices to 1.10 M, after which the simplifier
+works normally.
+
+```
+prune/dedup/flatten/join                      → 93 primitives → 30
+weld by position + normal (0.002 u, 4 buckets) → 4.88 M → 1.10 M vertices
+gltf-transform simplify --ratio 0.2            → 1,630,054 → 429,852 triangles
+gltf-transform draco                           → 133 MB → 2.58 MB
+```
+
+Decimation was checked before it was kept, because the same step visibly dented
+the GLS's tailgate. Rendered side by side against the full-detail file at the
+same three camera angles, 429,852 triangles is indistinguishable: the door
+shuts, the kidney grille, the quad exhausts, the diffuser and the wheel spokes
+all survive. There is simply far more redundancy to give up at 1.6 M triangles
+than there was at 474 k.
+
+### Finding the parts when nothing has a name
+
+Every material is `Material.NNN` and every node `model_NN_Material.NNN_0`, so
+all of these came from sampling positions out of the file:
+
+| material | what the measurement showed | what it is |
+|---|---|---|
+| `Material.005` | four clusters, 4.4 × 10.6 × 10.6 units = **0.677 m** | tyre (275/35 R19) |
+| `Material.002` | four 0.6 × 5.8 × 5.8 discs inside those | brake rotors |
+| `Material.009` | dark red, roughness 0.99, four small clusters | calipers |
+| `Material.027` | emissive 1,1,1 at strength 8.5, strip at +Z | headlights |
+| `Material.024` | emissive 1,0,0 at strength 10, strip at −Z | tail lights |
+| `Material.001` | light blue with clearcoat, spans the car | paint |
+
+The two lit strips double as orientation markers, and the loader used them:
+it measured the car as facing +Z and flipped it.
+
+Measured after loading, against the real M3 Competition:
+
+| | measured | real M3 Competition | error |
+|---|---|---|---|
+| length | 4.794 m | 4.794 m | — (scale normalised to it) |
+| height | 1.455 m | 1.433 m | +1.5 % |
+| wheelbase | 2.849 m | 2.857 m | −0.3 % |
+| front track | 1.579 m | 1.617 m | −2.3 % |
+| wheel diameter | 0.678 m | 0.675 m | +0.4 % |
+
+At 72 meshes and ~128 draw calls it is the **cheapest car here to draw**,
+despite having the second-highest triangle count.

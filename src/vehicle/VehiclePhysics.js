@@ -63,6 +63,13 @@ export class VehiclePhysics {
     this.wheelSurface = [SURFACES.asphalt, SURFACES.asphalt, SURFACES.asphalt, SURFACES.asphalt];
     /** Slow average of each wheel's suspension force, for the peak detector. */
     this.wheelLoadAvg = [0, 0, 0, 0];
+    /** Current friction coefficient per wheel, after surface and sink. */
+    this.wheelGrip = [
+      tuning.tyre.frictionSlip, tuning.tyre.frictionSlip,
+      tuning.tyre.frictionSlip, tuning.tyre.frictionSlip,
+    ];
+    this.tractionLimit = 0;
+    this.wheelspin = false;
     this.digging = false;
     this.packing = 0;
     this.cornerLoad = (tuning.mass * 9.81) / 4;
@@ -266,8 +273,33 @@ export class VehiclePhysics {
     this.drivetrain.lockReverse = this.forceReverse;
     const drive = this.drivetrain.update(dt, pedals, wheelAngular, speed, wheelRadius);
 
+    /**
+     * Traction limit.
+     *
+     * Rapier's `frictionSlip` governs the SIDE force a wheel can take; it does
+     * not cap the drive force at all. Measured: sweeping it from 1.28 down to
+     * 0.35 left 0–100 km/h at 2.9 s to the tenth, which is why a rear-driven
+     * car was out-accelerating the all-wheel-drive ones — all the torque went
+     * down whatever the two rear tyres could actually hold.
+     *
+     * So the cap is applied here, where it belongs: a tyre transmits at most
+     * `mu × the load it is carrying`, and the load comes from the suspension,
+     * so weight transfer under acceleration is already in it. This is what
+     * makes rear-wheel drive cost something, and it is also what finally makes
+     * loose ground cut traction rather than only adding drag.
+     */
     const drivenCount = this.wheelKeys.filter((k) => this.isDriven(k)).length || 1;
-    const perWheelForce = (drive.engineForce / drivenCount) * FORWARD_SIGN;
+    let tractionLimit = 0;
+    for (let i = 0; i < this.wheelKeys.length; i++) {
+      if (!this.isDriven(this.wheelKeys[i])) continue;
+      const load = this.controller.wheelSuspensionForce?.(i) ?? this.cornerLoad;
+      tractionLimit += (this.wheelGrip[i] ?? tuning.tyre.frictionSlip) * Math.max(0, load);
+    }
+    this.tractionLimit = tractionLimit;
+    const demanded = drive.engineForce;
+    const delivered = Math.sign(demanded) * Math.min(Math.abs(demanded), tractionLimit);
+    this.wheelspin = Math.abs(demanded) > tractionLimit * 1.02 && Math.abs(demanded) > 1;
+    const perWheelForce = (delivered / drivenCount) * FORWARD_SIGN;
 
     // ---- brakes -------------------------------------------------------------
     const brakes = tuning.brakes;
@@ -336,6 +368,8 @@ export class VehiclePhysics {
       surface: this.surfaceLabel,
       stuck: this.stuckness,
       digging: this.digging,
+      wheelspin: this.wheelspin,
+      tractionLimit: this.tractionLimit,
     };
     return this.telemetry;
   }
@@ -385,6 +419,7 @@ export class VehiclePhysics {
       traction += this.tuning.tyre.frictionSlip * surface.grip * (1 - 0.75 * this.wheelSink[i]) * this.cornerLoad;
     }
     const digging = driven > 0 && Math.abs(speed) < 8 && Math.abs(engineForce) > traction;
+    this.tractionDemand = traction > 0 ? Math.abs(engineForce) / traction : 0;
     this.digging = digging;
     this.packing = Math.max(0, this.packing - dt * 4);
 
@@ -407,9 +442,23 @@ export class VehiclePhysics {
        * with, so only genuine strikes — a kerb, a bump, the GLS pumping its
        * suspension — count.
        */
+      /**
+       * The averaging window has to be much SLOWER than anything that makes
+       * peaks, or it just follows them and sees none. At a 0.4 s time constant
+       * it chased the GLS's 1.25 Hz suspension pump and the sand never packed
+       * down at all; 2 s leaves the pump as peaks above a steady baseline,
+       * while still drifting with a long squat.
+       */
       const avg = this.wheelLoadAvg[i] || load;
-      this.wheelLoadAvg[i] = avg + (load - avg) * Math.min(1, dt * 2.5);
-      const peak = load > this.wheelLoadAvg[i] * 1.3 && load > this.cornerLoad * 0.8;
+      this.wheelLoadAvg[i] = avg + (load - avg) * Math.min(1, dt * 0.5);
+      /**
+       * 1.15, not 1.3. Measured on the GLS bouncing in sand, the pump's peaks
+       * came in around 1.21 × the baseline and mostly missed a 1.3 threshold,
+       * so the hole packed down to half and stopped there. The car then sat on
+       * the edge of being able to move — about 8 kN of traction against 7.5 kN
+       * of drag — which is realistic but leaves the player with no way out.
+       */
+      const peak = load > this.wheelLoadAvg[i] * 1.15 && load > this.cornerLoad * 0.8;
 
       let sink = this.wheelSink[i];
       if (surface.loose) {
@@ -427,6 +476,7 @@ export class VehiclePhysics {
       this.wheelSink[i] = Math.max(0, Math.min(1, sink));
 
       const grip = this.tuning.tyre.frictionSlip * surface.grip * (1 - 0.75 * this.wheelSink[i]);
+      this.wheelGrip[i] = grip;
       this.controller.setWheelFrictionSlip(i, grip);
     }
   }
